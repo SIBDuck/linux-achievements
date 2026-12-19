@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 # Copyright (C) 2026 SIBDuck
 #
 # This program is free software: you can redistribute it and/or modify
@@ -18,21 +16,15 @@
 # Daemon that listens the terminal
 
 import os
-import atexit
 import pathlib
 from config import variables as v
-v.DAEMON_PID_PATH.parent.mkdir(parents=True, exist_ok=True)
-v.DAEMON_PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
 
-def remove_pid():
-    v.DAEMON_PID_PATH.write_text("", encoding="utf-8")
-atexit.register(remove_pid)
 
 
 import time
 from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
-import cmd_parser
+from config import cmd_parser
 from achievement_manager import manager as mgr
 
 class FileChangeHandler(FileSystemEventHandler):
@@ -78,10 +70,10 @@ def main():
     try:
         while True:
             time.sleep(1)
-    except KeyboardInterrupt:
+    finally:
         observer.stop()
-
-    observer.join()
+        observer.join()
+        return
 
 if __name__ == "__main__":
     main()

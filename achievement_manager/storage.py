@@ -12,13 +12,8 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import pathlib
-import sys
-ROOT_DIR = pathlib.Path.home()
-ROOT_DIR = ROOT_DIR / "Linux Achievements" / "config"
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-from . import crypto
+# Storage
+from achievement_manager import crypto
 from config import variables as v
 import json
 
@@ -27,7 +22,7 @@ import json
 class JsonStorage:
     def __init__(self):
         self.cheated = False
-        self.ACHIEVEMENT_PATH = v.ACHIEVEMENT_PATH
+        self.ACHIEVEMENT_PATH = v.ACHIEVEMENTS_PATH
         self.DATA_PATH = v.DATA_PATH
     def load_achs(self):
         with open(self.ACHIEVEMENT_PATH, "r", encoding='utf-8') as f:

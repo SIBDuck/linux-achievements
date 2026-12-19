@@ -22,7 +22,7 @@ import pathlib
 import re
 import shlex
 import sys
-import variables as v
+from config import variables as v
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:

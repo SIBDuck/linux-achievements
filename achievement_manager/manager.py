@@ -12,21 +12,15 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-import pathlib
-import sys
+# Achievement manager
 import shlex
-#ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
-ROOT_DIR = pathlib.Path.home()
-ROOT_DIR = ROOT_DIR / "Linux Achievements" / "config"
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-from . import storage
-from . import notifications
+
+from achievement_manager import storage
+from achievement_manager import notifications
 from config import variables as v
-from config import la
 import re
 import os
+
 
 
 class Achievement:
@@ -40,34 +34,16 @@ class Achievement:
         self.player_data = self.db.load_data()
         self.cheated = self.db.cheated
 
-        # =========
-
         self.cheater()
         self.vim_detector(pcmd)
         self.vi_detector(pcmd)
-        self.player_data = self.db.load_data()
         self.vim_time()
         self.default_achievements(pcmd)
-        self.player_data = self.db.load_data()
         self.repeater(pcmd)
         self.vim_nano_exist(pcmd)
-        self.player_data = self.db.load_data()
-        la.profile.count_achs(write=True)
-        """
-        self.poweroff_reboot(pcmd)
-        self.ls_a(pcmd)
-        self.shrc(pcmd)
-        self.rm_rf_as(pcmd)
-        self.vim_close(pcmd)
-        self.nano_close(pcmd)
-        self.nano_open(pcmd)
-        """
-
-
-        # =========
 
     def vim_timecount(self, pcmd: list):
-        """ pcmd = [time (seconds),  status ("START"|"END"), exit_code (not necessary, if status == "START"), command, attributes]
+        """ pcmd = [time (seconds),  status ("START"|"END"), exit_code (not necessary, if status == "START"), command, its attributes]
         e.g.: ["1794643103", "END", "0", "la", "daemon", "--stop"]
         e.g.: ["1794644348", "START", "nvim", "~/.bashrc"]
         """
@@ -78,13 +54,14 @@ class Achievement:
             return
 
         if status == "END":
+            if not hasattr(v, "vim_tm1"):
+                return
             v.vim_tm2 = current_time
             duration_s = v.vim_tm2 - v.vim_tm1
             session_minutes = duration_s / 60
 
-            data = self.db.load_data()
-            data["stats"]["time"]["vim"] += session_minutes
-            self.db.save_data(data)
+            self.player_data["stats"]["time"]["vim"] += session_minutes
+            self.db.save_data(self.player_data)
 
     def vim_time_conv(self, total_minutes: float):
         # Converts time spent in vim from seconds into hours and minutes respectively
@@ -107,7 +84,7 @@ class Achievement:
         match = re.search(RE, cmd, re.IGNORECASE)
         res = match if not ach_mt["done"] else None
 
-        return res, match if return_re_search else res
+        return (res, match) if return_re_search else res
 
     def vi_detector(self, pcmd: list):
         ach = "vim.open.vi"
@@ -130,7 +107,6 @@ class Achievement:
     def vim_time(self):
         minutes = self.player_data["stats"]["time"]["vim"]
         hours = minutes // 60
-
         # Mapping layout updated to check the correct index types:
         # (time_value, variable_to_check, achievement_id)
         stockholm_thresholds = [
@@ -155,7 +131,7 @@ class Achievement:
         if data_changed:
             self.db.save_data(self.player_data)
 
-    def recursion(self, cmd: str):
+    def recursion(self, cmd: list):
         cmd = shlex.join(cmd)
         ach = "sh.recursion.la"
         ach_meta = self.player_data["achievements"][ach]
@@ -182,20 +158,26 @@ class Achievement:
 
         ]
         data_changed = False
-        actual_ec = pcmd[2]
         actual_sts = pcmd[1]
-
+        actual_ec = pcmd[2] if actual_sts == "END" else None
         for ach, regex, sts, ec in thresholds:
             ach_meta = self.player_data["achievements"][ach]
             if ec.startswith("!"):
                 if self.find_re(pcmd, regex, ach_meta) and actual_ec != ec[1:] and actual_sts == sts:
                     self.show_ach(ach, update_db=False)
                     data_changed = True
+                    self.player_data["achievements"][ach_meta]["done"] = True
                 continue
 
             if self.find_re(pcmd, regex, ach_meta) and actual_ec == ec and actual_sts == sts:
                 self.show_ach(ach, update_db=False)
                 data_changed = True
+                continue
+            if ec == "" and actual_sts == sts:
+                if self.find_re(pcmd, regex, ach_meta):
+                    self.show_ach(ach, update_db=False)
+                    data_changed = True
+                continue
 
         if data_changed:
             self.db.save_data(self.player_data)
@@ -228,16 +210,26 @@ class Achievement:
                 if hasattr(v, "t1"):
                     del v.t1
 
-    def vim_nano_exist(self, pcmd):
-        ach = "vim_nano.new_exisitng_file"
+    def vim_nano_exist(self, pcmd: list):
+        if pcmd[1] != "START":
+            return
+        ach = "vim_nano.new_existing_file"
         ach_meta = self.player_data["achievements"][ach]
-        findre, match = self.find_re(pcmd, v.vim_nano_exst_find_re, ach_meta, return_re_search=True)
-        if match is not None:
-            path = next(item for item in match.groups() if item is not None).strip().replace('\\ ', ' ')
-            full_path = os.path.expanduser(path)
-            if not os.path.exists(full_path):
-                self.show_ach(ach)
-    def cli_achs(self, cmd: str):
+        match = self.find_re(pcmd, v.vim_nano_exst_find_re, ach_meta)
+        if match is None:
+            return
+        raw_path = next((g for g in match.groups() if g is not None), None)
+        if not raw_path:
+            return
+        path = raw_path.strip().strip("'\"")
+        path = path.replace("\\ ", " ")
+        full_path = os.path.expanduser(path)
+
+        if not os.path.exists(full_path):
+            self.show_ach(ach)
+    def cli_achs(self, cmd: list):
         self.recursion(cmd)
+
+
 
 achievement_manager = Achievement()

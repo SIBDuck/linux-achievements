@@ -13,7 +13,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 # Entry point
-import la
+from config import init_data as idt
+from config import la
 import sys
 import shlex
 def start_cli():
@@ -23,18 +24,19 @@ def start_cli():
 
 def main():
     try:
-        la.init_ram_dir()
+        idt.init_data()
+        from config import la
+
         raw_input = shlex.join(sys.argv[1:]).strip()
         if not raw_input:
             ec = start_cli()
             return ec
         ec = la.parser.parse(raw_input, is_cli=False)
-        la.wh(raw_input)
         return ec
     except KeyboardInterrupt:
         return 130
     except Exception as e:
-        print(f"{e}")
+        print(f"{e}", file=sys.stderr)
         return 1
 
 if __name__ == "__main__":

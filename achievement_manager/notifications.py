@@ -16,15 +16,8 @@
 
 
 
-import time
-import threading
-import subprocess
-import pathlib
-import sys
-ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
+import subprocess
 from config import variables as v
 
 def show_achievement(title, message):
@@ -39,7 +32,7 @@ def show_achievement(title, message):
         title, # Header
         message, # Body (description)
         "[]", # Buttons (close button by default)
-        "{'urgency': <byte 2>}", # Importance level (2 - critical. Notification would be on top of some windows)
+        "{'urgency': <byte 1>}", # Importance level (1 - normal. Notification would be on top of some windows)
         str(3000) # Timeout (milliseconds)
     ]
 

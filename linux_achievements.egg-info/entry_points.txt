@@ -1,0 +1,3 @@
+[console_scripts]
+la = config.run:main
+lad = config.daemon:main

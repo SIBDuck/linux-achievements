@@ -1,4 +1,4 @@
-pkgname=python-linux-achievements
+pkgname=linux-achievements
 _name=${pkgname#python-}
 pkgver=1.0.0
 pkgrel=1
@@ -8,7 +8,8 @@ url="https://github.com/SIBDuck/linux-achievements"
 license=('AGPL-3.0-or-later')
 depends=('python' 'python-watchdog' 'python-psutil')
 makedepends=('python-build' 'python-installer' 'python-wheel' 'python-setuptools')
-source=("achievement_manager" "config" "pyproject.toml" "config_shrc" "data")
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+source=("achievement_manager" "config" "pyproject.toml" "assets")
 sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
 build(){
     cd "${srcdir}"
@@ -16,5 +17,5 @@ build(){
 }
 package(){
     cd "${srcdir}"
-    python -m installer --destdir="$pkgdir" dist/*.whl
+    python -m installer --destdir="${pkgdir}" dist/*.whl
 }

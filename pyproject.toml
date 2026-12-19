@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "linux-achievements"
+version = "0.1.0"
+dependencies = ["psutil", "watchdog"]
+
+[tool.setuptools.packages.find]
+include = ["config*", "achievement_manager*", "assets*"]
+
+[tool.setuptools.package-data]
+assets = ["*.json", "images/*", "scripts/*"]
+
+[project.scripts]
+la = "config.run:main"
+lad = "config.daemon:main"

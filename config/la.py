@@ -13,6 +13,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 # CLI utility to control the daemon and player's progress
+
+
+# TODO: make PKGBUILD and pyproject.toml and upload to AUR
 import time
 import subprocess
 import pathlib
@@ -23,29 +26,47 @@ import io
 import json
 import atexit
 from achievement_manager import manager as mgr
-import install_conf
-import variables as v
+from config import install_conf
+from config import variables as v
 import psutil
 import shlex
 import pwd
+import shutil
+from config import init_data as idt
 # NOTE: redirecting will not be implemented in this project until
 # lash (Linux Achievements SHell) is completed
-# TODO: fix the bug: "Profile error: 'stats' in 'player_data.json' must be a dictionary" when 'prf profile' is typed
+
 class Parser:
     def __init__(self):
         pass
+    def parse_args(self, args: list):
+        nargs = []
+        stop_flag = False
+        for arg in args:
+            if arg == "--" and not stop_flag:
+                stop_flag = True
+                nargs.append(arg)
+            elif arg.startswith("--") and "=" in arg:
+                arg.split("=", 1)
+                nargs.append(arg)
+            elif arg.startswith("-") and not arg.startswith("--"):
+                nargs.extend(f"-{i}" for i in arg[1:])
+            else:
+                nargs.append(arg)
+        return nargs
 
     def parse(self, log, native_only=False, is_cli=True):
         try:
-            parts = shlex.split(log)
-            if not parts:
+
+            line = shlex.split(log)
+            if not line:
                 return 0
         except ValueError as e:
             print(f"{e}")
             return 130
-
-        cmd = parts[0]
-        args = parts[1:]
+        line = self.parse_args(line)
+        cmd = line[0]
+        args = line[1:]
         if not native_only and is_cli:
             rlog = re.search(v.PIPE_PATTERN, log)
             if rlog is not None:
@@ -53,123 +74,31 @@ class Parser:
                 return ec
         match cmd:
             case "daemon":
-                if not args:
-                    man(manual="daemon_man")
-                    return 2
-
-                flag = args[0].strip().replace("-", "_")
-                proc = daemon.find_daemon_process()
-
-                handlers = {
-                    "start": lambda: daemon.start(), "stop": lambda: daemon.stop(proc),
-                    "status": lambda: daemon.status(proc), "logs": daemon.logs,
-                    "rm_logs": daemon.rm_logs, "reboot": daemon.reboot,
-                    "last_cmd": daemon.last_cmd, "disable": daemon.disable_logging,
-                    "enable": daemon.enable_logging, "logging_status": daemon.logging_status,
-                    "clear": daemon.clear_cmd,
-                }
-                if flag not in handlers:
-                    print(f"Unknown flag: '{args[0]}'", file=sys.stderr)
-                    return 2
-                ec = handlers[flag]()
-                return ec
+                return daemon.parser(line)
             case "ach":
-                if not args:
-                    man(manual="ach_man")
-                    return 2
-                flag = args[0].lstrip("-").replace("-", "_")
-                handlers = {
-                    "all": ach.all, "locked": ach.locked,
-                    "unlocked": ach.unlocked
-                }
-                ach_id_pattern = re.match(v.ACH_ID_PATTERN, log)
-                if flag in handlers:
-                    ec = handlers[flag]()
-                elif ach_id_pattern:
-                    achievements = ach_id_pattern.group(1)
-                    achievements = shlex.split(achievements)
-                    ec = ach.achid(achievements)
-                else:
-                    print(f"Unknown flag: '{args[0]}'", file=sys.stderr)
-                    return 2
-                return ec
+                return ach.parser(line)
             case "shell":
-                if not args:
-                    man(manual="shell_man")
-                    return 2
-                flag = "".join(args)
-                handlers = {
-                    "-u": shell_.using, "--select": shell_.select_util,
-                    "configs-installed": shell_.configs_installed, "configs-all": shell_.configs_all
-                }
-                if flag in handlers:
-                    ec = handlers[flag]()
-                else:
-                    shell_pattern = re.search(v.SHELL_SELECT_PATTERN, log)
-                    if shell_pattern:
-                        shell = shell_pattern.group(1)
-                        ec = shell_.select(shell)
-                    else:
-                        print(f"Unknown flag: '{args[0]}'", file=sys.stderr)
-                        return 2
-                return ec
+                return shell_.parser(line)
             case "prf":
-                handlers = {
-                    "profile": profile.profile
-                }
-                flag = args[0]
-                if not flag:
-                    man(manual="prf_man")
-                    return 2
-                if flag in args:
-                    ec = handlers[flag]()
-                    return ec
-                print(f"Unknown flag: '{flag}'", file=sys.stderr)
-                return 2
+                return profile.parser(line)
             case "dbg":
-                handlers = {"check": debugger.check_files}
-                flag = args[0]
-                if len(args) == 1 and args[0] in handlers:
-                    ec = handlers[flag]()
-                    return ec
-                if flag != "":
-                    print(f"Unknown argument: '{flag}'", file=sys.stderr)
-                    return 2
-                man(manual="dbg_man")
-                return 2
+                return debugger.parser(line)
 
             case "h" | "help" | "man":
-                handlers = ["daemon", "ach", "shell", "main", "dbg"]
-                manuals = args
-                has_error = False
-                if not manuals:
-                    man(manual="main")
-                    return 0
-                for index, manual in enumerate(manuals):
-                    if manual not in handlers:
-                        print(f"Uknown manual: '{manual}'", file=sys.stderr)
-                        has_error = True
-                        continue
-                    if manual != "main":
-                        mn = manual + "_man"
-                        man(manual=mn)
-                        if index < len(manuals) - 1:
-                            print()
-                        continue
-                    man(manual="main")
-                return 0 if not has_error else 1
+                return man(args)
 
             case "q" | "quit":
                 v.running = False
-                return 0
 
             case "clear":
                 subprocess.run(["clear"], stderr=subprocess.DEVNULL)
                 return 0
 
             case "install-config":
-                ec = install_conf.installer.install_config()
+                ec = install_conf.installer.install(args)
                 return ec
+            case "delete-config":
+                return install_conf.installer.uninstall(args)
                 # Welcome screen
             case "fetch":
                 fetch()
@@ -177,11 +106,10 @@ class Parser:
             case str() if cmd.startswith(":"):
                 rlog = re.match(v.BASH_PATTERN, log)
                 if rlog is not None:
-                    ec = self.parse_shell(rlog)
-                    return ec
+                    return self.parse_shell(rlog)
             case _:
                 print(f"Unknown command: '{cmd}'", file=sys.stderr)
-                return 2
+                return 1
 
     # Function to parse bash commands (`:`)
     def parse_shell(self, log):
@@ -291,13 +219,32 @@ with 'shell --select' or shell shell_name""", file=sys.stderr)
             print(f"{e}", file=sys.stderr)
             return 1
 
-
 class Shell:
     def __init__(self):
-        pass
+        self.mn = ["shell"]
+        self.handlers = {
+            "-u": self.using, "--select": self.select_util,
+            "configs-installed": self.configs_installed, "configs-all": self.configs_all
+        }
+    def parser(self, line: list):
+        if len(line) == 1:
+            man(self.mn)
+            return 2
+        args = line[1:]
+        cmd = args[0]
+
+        if cmd in self.handlers:
+            return self.handlers[cmd]()
+
+        if all(re.fullmatch(r"[a-zA-Z0-9]+", arg) for arg in args):
+            return self.select(args[-1])
+
+        print(f"Unknown argument: '{cmd}'", file=sys.stderr)
+        return 2
 
     def using(self):
         try:
+
             with open(v.DATA_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
             if data["shell"] is None:
@@ -350,8 +297,9 @@ class Shell:
                 print(f"{e}", file=sys.stderr)
                 return 1
 
-    def select(self, shell):
+    def select(self, shell: str):
         try:
+            shell = shell[0]
             with open(v.DATA_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
             match shell:
@@ -385,7 +333,6 @@ class Shell:
             return 1
 
     def configs_installed(self, ec_to_return=True):
-
         # Get player's data
         try:
             with open(v.DATA_PATH, "r", encoding="utf-8") as f:
@@ -401,7 +348,6 @@ class Shell:
                     any_installed = True
             if not any_installed:
                 print("No configs installed. You can install using `install-config`", file=sys.stderr)
-                return 1
             return 0
         except Exception as e:
             print(f"Config error: {e}", file=sys.stderr)
@@ -424,13 +370,33 @@ class Shell:
         return 0
 class Ach:
     def __init__(self):
-        pass
+        self.mn = ["ach"]
+        self.handlers = {
+            "all": self.all, "locked": self.locked,
+            "unlocked": self.unlocked
+        }
+    def parser(self, line: list):
+        if len(line) == 1:
+            man(self.mn)
+            return 2
+
+        args = line[1:]
+        cmd = args[0]
+
+        if cmd in self.handlers:
+            return self.handlers[cmd]()
+
+        if all(re.fullmatch(r"[a-zA-Z0-9_.-]+", arg) for arg in args):
+            return self.achid(args)
+
+        print(f"Unknown argument: '{cmd}'", file=sys.stderr)
+        return 2
 
     def all(self):
         try:
             count = 0
             print("Printing the list of entire achievements...")
-            with open(v.ACHIEVEMENT_PATH, "r", encoding='utf-8') as f:
+            with open(v.ACHIEVEMENTS_PATH, "r", encoding='utf-8') as f:
                 achs = json.load(f)
 
             with open(v.DATA_PATH, 'r', encoding='utf-8') as f:
@@ -463,7 +429,7 @@ Done: {data["achievements"][i]["done"]}\n""")
             count_u = 0
             count = 0
             print("Printing the list of locked achievements...")
-            with open(v.ACHIEVEMENT_PATH, "r", encoding='utf-8') as f:
+            with open(v.ACHIEVEMENTS_PATH, "r", encoding='utf-8') as f:
                 achs = json.load(f)
 
             with open(v.DATA_PATH, 'r', encoding='utf-8') as f:
@@ -492,7 +458,7 @@ Difficulty: {achievements[i]["diff"]}\n""")
             count = 0
             if ec_to_return:
                 print("Printing the list of unlocked achievements...")
-            with open(v.ACHIEVEMENT_PATH, "r", encoding='utf-8') as f:
+            with open(v.ACHIEVEMENTS_PATH, "r", encoding='utf-8') as f:
                 achs = json.load(f)
 
             with open(v.DATA_PATH, 'r', encoding='utf-8') as f:
@@ -511,31 +477,30 @@ Difficulty: {achievements[i]["diff"]}\n""")
                     count_u += 1
             if count_u:
                 print(f"Total unlocked: {count_u}/{count}")
+                return 0
             print("It seems you have not unlocked any achievements yet")
             return 0
         except Exception as e:
             print(f"{e}", file=sys.stderr)
             return 1
 
-    def achid(self, id: list):
+    def achid(self, args: list):
         ec = 0
         try:
-            with open(v.ACHIEVEMENT_PATH, "r", encoding='utf-8') as f:
-                achs = json.load(f)
-            id_status = dict.fromkeys(id, False)
+            with open(v.ACHIEVEMENTS_PATH, "r", encoding='utf-8') as f:
+                achievements = json.load(f)
+            id_status = dict.fromkeys(args, False)
             with open(v.DATA_PATH, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-            achievements = achs
             for achievement in achievements:
-                for ach in id:
-                    if achievement == ach:
-                        print(f"""Achievement: {achievements[achievement]["id"]}
+                if achievement in args:
+                    print(f"""Achievement: {achievements[achievement]["id"]}
 Title: {achievements[achievement]["title"]}
 Description: {achievements[achievement]["description"]}
 Difficulty: {achievements[achievement]["diff"]}
 Unlocked: {data["achievements"][achievement]["done"]}
-Secret: {achs[achievement]["secret"]}\n""")
-                        id_status[ach] = True
+Secret: {achievements[achievement]["secret"]}\n""")
+                    id_status[achievement] = True
             for achievement in id_status:
                 if not id_status[achievement]:
                     print(f"Could not find an achievement or flag: '{achievement}'", file=sys.stderr)
@@ -548,35 +513,56 @@ Secret: {achs[achievement]["secret"]}\n""")
 
 class Daemon:
     def __init__(self):
-        pass
+        self.mn = ["daemon"]
+
+    def parser(self, line: list):
+        proc = self.find_daemon_process()
+        self.handlers = {"start": lambda: self.start(), "stop": lambda: self.stop(proc),
+                         "status": lambda: self.status(proc), "logs": self.logs,
+                         "rm_logs": self.rm_logs, "reboot": self.reboot,
+                         "last_cmd": self.last_cmd, "disable": self.disable_logging,
+                         "enable": self.enable_logging, "logging_status": self.logging_status,
+                         "clear": self.clear_cmd, }
+        if len(line) == 1:
+            man(self.mn)
+            return 2
+        args = line[1:]
+        cmd = args[0]
+        if cmd in self.handlers:
+            return self.handlers[cmd]()
+        print(f"Unknown argument: '{cmd}'", file=sys.stderr)
+        return 2
+
 
     def find_daemon_process(self) -> psutil.Process | None:
-        target = pathlib.Path(v.DAEMON_BIN_PATH).resolve()
+        target = str(v.DAEMON_BIN_PATH)
+        target_resolved = str(v.DAEMON_BIN_PATH.resolve())
         live, deleted = None, None
-        for proc in psutil.process_iter(["pid", "name", "exe"]):
+        for proc in psutil.process_iter(["pid", "exe", "cmdline"]):
             try:
                 info = proc.info
-                if info["name"] != v.DAEMON_NAME:
-                    continue
-                exe = info.get("exe")
-                if not exe or exe is None:
+                cmdline = info.get("cmdline") or []
+
+                is_our_daemon = any(
+                    arg in (target, target_resolved) or pathlib.Path(arg).name == v.DAEMON_NAME
+                    for arg in cmdline
+                )
+                if not is_our_daemon:
                     continue
 
-                is_deleted = exe.endswith(" (deleted)")
-                exe_path = pathlib.Path(exe.replace(" (deleted)", "")).resolve()
-                if exe_path != target:
-                    continue
-                if is_deleted:
+                exe = info.get("exe") or ""
+                if exe.endswith(" (deleted)"):
                     deleted = deleted or proc
                 else:
                     live = live or proc
+
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
         return live or deleted
 
     def stop(self, proc: psutil.Process | None):
+
         if proc is None:
-            self.write_pid(None)
             print("Unavailable to terminate: it is not running", file=sys.stderr)
             return 1
         print(f"Stopping daemon (PID: {proc.pid})...")
@@ -596,7 +582,6 @@ class Daemon:
             ec = 0
         except psutil.NoSuchProcess:
             print("[-] Process is already terminated.", file=sys.stderr)
-            self.write_pid(None)
             ec = 1
         except psutil.AccessDenied:
             print("[!] Access denied: cannot terminate the daemon (not enough privileges?)", file=sys.stderr)
@@ -604,15 +589,13 @@ class Daemon:
         except Exception as e:
             print(f"[!] Unexpected error while stopping daemon: {e}", file=sys.stderr)
             ec = 1
-        self.write_pid(None)
         return ec
 
     def start(self, reboot=False):
         proc = self.find_daemon_process()
         if proc:
-            print(f"[-] Daemon is already running (PID: {proc.pid}).", file=sys.stderr)
-            self.write_pid(proc.pid)
-            return
+            print(f"[-] Daemon is already running (PID: {proc.pid}).")
+            return 0
         try:
             with open(os.devnull, "r") as devnull_in, \
                     open(v.LOG_FILE_PATH, 'w', encoding='utf-8', buffering=1) as log_out:
@@ -623,7 +606,6 @@ class Daemon:
                     stderr=log_out,
                     start_new_session=True, )
 
-            self.write_pid(proc.pid)
             if not reboot:
                 print(f"[+] Daemon successfully started in background (PID: {proc.pid}).")
             else:
@@ -643,18 +625,11 @@ class Daemon:
         ec1 = self.start(reboot=True)
         return 0 if (ec0 == 0 and ec1 == 0) else 1
 
-    def write_pid(self, pid):
-        if pid is None:
-            return
-        v.DAEMON_PID_PATH.parent.mkdir(parents=True, exist_ok=True)
-        v.DAEMON_PID_PATH.write_text(str(pid), encoding="utf-8")
-
     def status(self, proc: psutil.Process | None):
         if proc is not None:
             print(f"[•] Status: RUNNING (PID: {proc.pid})")
             return 0
         print("[•] Status: STOPPED (daemon is not running)")
-        self.write_pid(None)
         return 0
 
     def disable_logging(self):
@@ -738,7 +713,6 @@ class History:
         v.LASH_HISTORY_SHELL.write_text("", encoding="utf-8")
 
     def clear(self, arg: str = "") -> None:
-        success = False
         if not arg:
             self._clear_shell()
             self._clear_cli()
@@ -750,9 +724,24 @@ class History:
             print(f"Unknown argument: '{arg}'", file=sys.stderr)
 class Debugger:
     def __init__(self):
-        pass
+        self.mn = ["dbg"]
+        self.handlers = {"check": self.check_files}
+
+    def parser(self, line: list):
+        if len(line) == 1:
+            man(self.mn)
+            return 2
+        args = line[1:]
+        cmd = args[0]
+
+        if cmd in self.handlers:
+            return self.handlers[cmd]()
+
+        print(f"Unknown argument: '{cmd}'", file=sys.stderr)
+        return 2
+
     def check_files(self):
-        created = init_ram_dir()
+        created = idt.init_data()
         if created:
             print("[+] Missing files and folders created successfully")
             return 0
@@ -761,33 +750,52 @@ class Debugger:
 
 class Profile:
     def __init__(self):
-        pass
-    def profile(self):
-        try:
-            data = self.get_stats()
-            if isinstance(data, int):
-                print("Something went wrong while getting player data")
-                return 1
-            if type(data.get("stats")) is dict:
-                stats = data.get("stats")
-                username = os.getenv("SUDO_USER") or pwd.getpwuid(os.getuid()).pw_name
-                print(f"Current User: {username}")
-                xp = data["stats"]["xp"]
-                print(f"XP: {xp}")
-                print(f"Current time spend in vim: {stats["time"]["vim"]}")
-                ec0 = ach.unlocked(ec_to_return=False)
-                ec1 = shell_.configs_installed(ec_to_return=False)
-                if ec0 == 0 and ec1 == 0:
-                    return 0
-                if ec1 != 0 or ec0 != 0:
-                    print("Something went wrong while getting unlocked achievements and installed configs")
-                    return 1
-            print("Profile error: 'stats' in 'player_data.json' must be a dictionary")
-            return 1
+        self.mn = ["prf"]
 
+    # Function to parse command's arguments
+    def parser(self, line: list):
+        if len(line) == 1:
+            man(self.mn)
+            return 2
+        args = line[1:]
+        cmd = args[0]
+        self.handlers = {"profile": lambda: self.profile(args), "reset": lambda: self.reset(args)}
+        if cmd in self.handlers:
+            return self.handlers[cmd]()
+        print(f"Unknown argument: '{cmd}'", file=sys.stderr)
+        return 2
+
+
+    def profile(self, args):
+        args = args[1:]
+        try:
+            if len(args) == 1:
+                data = self.get_stats()
+                if isinstance(data, int):
+                    print("Something went wrong while getting player data")
+                    return 1
+                if type(data) is dict:
+                    username = os.getenv("SUDO_USER") or pwd.getpwuid(os.getuid()).pw_name
+                    print(f"Current User: {username}")
+                    xp = data["xp"]
+                    print(f"XP: {xp}")
+                    print(f"Current time spent in vim: {data["time"]["vim"]}")
+                    ec0 = ach.unlocked(ec_to_return=False)
+                    ec1 = shell_.configs_installed(ec_to_return=False)
+                    if ec0 == 0 and ec1 == 0:
+                        return 0
+
+                    if ec1 != 0 or ec0 != 0:
+                        print("Something went wrong while getting unlocked achievements or installed configs", file=sys.stderr)
+                        return 1
+                print("Profile error: 'stats' in 'player_data.json' must be a dictionary ({})", file=sys.stderr)
+                return 1
+            print(f"Unknown flag: '{args[0]}'", file=sys.stderr)
+            return 2
         except Exception as e:
             print(f"{e}", file=sys.stderr)
             return 1
+
     def get_stats(self):
         try:
             with open(v.DATA_PATH, "r", encoding="utf-8") as f:
@@ -795,7 +803,49 @@ class Profile:
             stats = data["stats"]
             return stats
         except Exception as e:
+            print(f"{e}")
             return 1
+    def reset(self, args: list):
+        try:
+            if args:
+                for arg in args[1:]:
+                    match arg:
+                        case "-y":
+                            sts = self.resetting()
+                            if sts == 1:
+                                print("Something went wrong while resetting your progress", file=sys.stderr)
+                                return 1
+                            print("Successfully reset your progress")
+                            return 0
+                        case unknown_status as us:
+                            print(f"Unknown flag: '{us}'", file=sys.stderr)
+                            return 1
+            else:
+                ans = input("Are you sure you want to reset your progress? [y/n]")
+                match ans:
+                    case "Y" | "y":
+                        sts = self.resetting()
+                        if sts == 1:
+                            print("Something went wrong while resetting your progress", file=sys.stderr)
+                            return 1
+                        print("Successfully reset your progress")
+                        return 0
+                    case "n"|"N":
+                        print("Operation denied by the user")
+                        return 0
+
+        except Exception as e:
+            print(f"{e}", file=sys.stderr)
+            return 1
+    def resetting(self):
+        try:
+            v.DATA_PATH.unlink(missing_ok=True)
+            shutil.copy(v.PD, v.DATA_DIR)
+            return 0
+        except Exception as e:
+            print(f"{e}", file=sys.stderr)
+            return 1
+
 
 
 parser = Parser()
@@ -824,9 +874,11 @@ Here you can check your achievements and track your progress.
 Type <h>, <help> or <man> for help, type <install-config> to install a shell script for logging commands''')
 
 
-def man(manual=None):
+def man(manual: list):
+    ec = 0
+
     manuals = {
-        "daemon_man": """Possible actions with 'daemon':
+        "daemon": """Possible actions with 'daemon':
 'daemon start' - start the daemon
 'daemon stop' - stop the daemon
 'daemon reboot' - reboot the daemon
@@ -839,13 +891,13 @@ def man(manual=None):
 'daemon logging-status' - print logging status
 'daemon clear' - clear the last command log""",
 
-        "ach_man": """Possible actions with 'ach':
+        "ach": """Possible actions with 'ach':
 'ach --all' - print all achievements
 'ach --locked' - print locked achievements
 'ach --unlocked' - print opened achievements
 'ach "ID"' - print info about an achievement (quotation marks are unnecessary)""",
 
-        "shell_man": """Possible actions with 'shell':
+        "shell": """Possible actions with 'shell':
 'shell -u' - print a selected shell for using bash commands here
 'shell --select' - select a shell for using bash commands here (interactive utility)
 'shell shell_name' - select the shell for using bash commands here (bash, zsh and fish are supported)
@@ -853,30 +905,41 @@ def man(manual=None):
         "history_man": """Possible actions with 'history':
 'history -c <arguments>' - clears history of utility commands, arguments (unnecessary): shell|cli, if not arguments - clears the whole history)
         """,
-        "dbg_man": """Possible actions with 'dbg':
+        "dbg": """Possible actions with 'dbg':
 'dbg check' - check if files and folders needed for daemon working exist""",
-        "prf_man": """Possible actions with 'prf':
+        "prf": """Possible actions with 'prf':
 'prf profile' - print the whole user info
-"""
+prf reset - reset user's progress"""
     }
 
-    man_all = f"""'help'/'h'/'man' - print this menu
+    mana = f"""'help'/'h'/'man' - print this menu
 'install-config' - install a shell script for logging commands
 'configs-installed' - print info about installed configs for the shells
 'configs-all' - print info about shells and configs for them
-{manuals["daemon_man"]}
-{manuals["ach_man"]}
-{manuals["shell_man"]}
-{manuals["dbg_man"]}
+{manuals["daemon"]}
+{manuals["ach"]}
+{manuals["shell"]}
+{manuals["dbg"]}
 'clear' - clear the screen
 'fetch' - print the welcome screen
 use ':' to use bash commands like in vim (pipes with utility-commands are supported)
 Hint: you could use 'more' and 'less' if you want to see a big list of something (e.g.: ach --all | more)
 'q'/'quit' - quit this program"""
-    if manual in manuals:
-        print(manuals[manual])
-        return
-    print(man_all)
+    if not manual:
+        print(mana)
+        return ec
+    id_status = dict.fromkeys(manual, False)
+
+    for mn in manual:
+        if mn in manuals:
+            print(manuals[mn])
+            id_status[mn] = True
+    for mn in id_status:
+        if not id_status[mn]:
+            print(f"Cannot find manual: {mn}", file=sys.stderr)
+            ec = 2
+    return ec
+
 
 
 def wh(cmd: str, is_cli=False, clear_his=False):
@@ -891,15 +954,6 @@ def wh(cmd: str, is_cli=False, clear_his=False):
         return
     if not clear_his:
         _cli_history_fd.write(f"{cmd}\n")
-
-def init_ram_dir():
-    what_to_return = False
-    for path in [v.PATH_LCMD, v.PATH_EDITOR, v.DAEMON_PID_PATH, v.LOG_FILE_PATH]:
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch()
-            what_to_return = True
-    return what_to_return
 
 v.LASH_HISTORY_CLI.touch(exist_ok=True)
 _cli_history_fd = v.LASH_HISTORY_CLI.open("a", encoding="utf-8", buffering=1)
@@ -916,14 +970,14 @@ def main():
             if inp.strip() in ("q", "quit"):
                 break
             last_ec = parser.parse(inp)
+            idt.init_data()
             mgr.achievement_manager.cli_achs(inp)
-            wh(inp, is_cli=True)
         except KeyboardInterrupt:
-            print()
             return 130
         except EOFError:
             return 0
         except Exception as e:
+            print(f"{e}", file=sys.stderr)
             return 0
     print("\nGoodbye...")
     atexit.register(_cli_history_fd.close)

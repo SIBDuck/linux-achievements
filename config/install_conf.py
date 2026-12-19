@@ -15,50 +15,204 @@
 
 
 
-import time
-import os
-import sys
 
 
+import shutil
 import pathlib
-ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
-
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
-from config_shrc import installer_shell
-
+import re
+from config import variables as v
+import sys
+import json
+from achievement_manager import manager as mgr
 class Installer:
     def __init__(self):
         pass
-    def install_config_shell(self, shell):
-        ec = installer_shell.add_to_path(shell)
-        return ec
-    def install_config(self):
+
+    def install(self, args: list):
+
+        if len(args) == 1:
+            return self.interactive_i()
+
+        shell = args[-1]
+
+        if "-f" in args:
+            return self.installation(shell)
+        while True:
+            try:
+                ans = input(f"Are you sure you want to install config for {shell}? [Y/n] > ")
+                match ans:
+                    case "y" | "Y" | "":
+                        return self.installation(shell)
+                    case "n" | "N":
+                        return 0
+                    case unknown_status as us:
+                        print(f"Unknown action: '{us}'. Try again")
+            except KeyboardInterrupt:
+                return 130
+            except EOFError:
+                return 0
+            except Exception as e:
+                print(f"{e}", file=sys.stderr)
+                return 0
+
+
+    def installation(self, shell):
+        try:
+            v.DATA_DIR.mkdir(parents=True, exist_ok=True)
+            hook, rc_path = "", pathlib.Path("/")
+            match shell:
+                case "bash" | "zsh":
+                    rc_path = pathlib.Path(f"~/.{shell}rc").expanduser()
+                    hook = f"""# === Linux Achievements hook
+[ -f "$HOME/.local/share/linux-achievements/{shell}_hook.sh" ] && source "$HOME/.local/share/linux-achievements/{shell}_hook.sh"
+# ==="""
+                    if shell == "bash":
+                        shutil.copy2(v.BASH_HOOK_PATH, v.BASH_HOOK)
+                    else:
+                        shutil.copy2(v.ZSH_HOOK_PATH, v.ZSH_HOOK)
+
+                case "fish":
+                    rc_path = pathlib.Path("~/.config/fish/config.fish").expanduser()
+                    hook = """# === Linux Achievements hook
+test -f "$HOME/.local/share/linux-achievements/hook.fish"; and source "$HOME/.local/share/linux-achievements/hook.fish"
+# ==="""
+                    shutil.copy2(v.FISH_HOOK_PATH, v.FISH_HOOK)
+                case _:
+                    print(f"Unknown shell typed: '{shell}'", file=sys.stderr)
+                    return 2
+            content = rc_path.read_text(encoding='utf-8') if rc_path.exists() else ""
+            rc_path.parent.mkdir(parents=True, exist_ok=True)
+            if hook not in content:
+                with rc_path.open('a', encoding='utf-8') as f:
+                    if content and not content.endswith('\n'):
+                        f.write('\n')
+                    f.write(f'{hook}\n')
+            print(f"Successfully installed config for {shell}")
+            with open(v.DATA_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            data["configs_installed"][shell] = True
+            mgr.achievement_manager.db.save_data(data)
+
+            return 0
+        except Exception as e:
+            print(f"{e}", file=sys.stderr)
+            return 1
+
+    def uninstall(self, args: list):
+        try:
+            if len(args) == 1:
+                return self.interactive_u()
+            rc_path = pathlib.Path("/")
+            hook = ""
+
+            shell = args[-1]
+            if "-f" not in args:
+                while True:
+                    ans1 = input(f"Are you sure you want to uninstall {shell} config? [y/n] > ")
+
+
+                    match ans1:
+                        case "y" | "Y":
+                            return self.uninstallation(shell)
+                        case "n" | "N":
+                            return 0
+                        case unknown_status as us:
+                            print(f"Unknown action: '{us}'. Try again")
+            return self.uninstallation(shell)
+
+        except KeyboardInterrupt:
+            return 130
+        except EOFError:
+            return 0
+        except Exception as e:
+            print(f"{e}", file=sys.stderr)
+            return 0
+    def uninstallation(self, shell):
+        try:
+            rc_path = pathlib.Path("/")
+            match shell:
+                case "bash" | "zsh":
+                    rc_path = pathlib.Path(f"~/.{shell}rc").expanduser()
+                    if shell == "bash":
+                        v.BASH_HOOK.unlink(missing_ok=True)
+                    else:
+                        v.ZSH_HOOK.unlink(missing_ok=True)
+                case "fish":
+                    rc_path = pathlib.Path("~/.config/fish/config.fish").expanduser()
+                    v.FISH_HOOK.unlink(missing_ok=True)
+                case _:
+                    print(f"Unknown shell typed: '{shell}'", file=sys.stderr)
+                    return 2
+
+            content = rc_path.read_text(encoding='utf-8') if rc_path.exists() else ""
+            pattern = r"\n?# === Linux Achievements hook\n.*?\n# ===\n?"
+            new_content = re.sub(pattern, "\n", content, flags=re.DOTALL).strip()
+            rc_path.write_text(f"{new_content}\n" if new_content else "", encoding="utf-8")
+
+            print(f"Successfully uninstalled config for {shell}")
+            with open(v.DATA_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            data["configs_installed"][shell] = False
+            mgr.achievement_manager.db.save_data(data)
+            return 0
+        except Exception as e:
+            print(f"{e}", file=sys.stderr)
+            return 1
+    def interactive_i(self):
         print("""This script installs the shell script for logging commands""")
         print("""Type 'q' or 'quit' to quit""")
         while True:
             try:
-                inp = input("Which shell would you like to install the config for (bash, zsh, fish, q or quit to quit)? (install-config)> ")
-                match inp:
-                    case "quit" | "q":
-                        print("\nQuiting installing mode...")
-                        return
-                    case "bash" | "zsh" | "fish" as shell:
-                        inp1 = input(f"Are you sure you want to install the config for {shell}? [Y/n] (install-config)> ")
-                        match inp1.lower():
-                            case "" | "y" | "yes":
-                                ec = installer.install_config_shell(shell)
-                                print("\nQuiting installing mode...")
-
-                                return ec
-                            case "n" | "no":
-                                continue
-                            case unknown_status:
-                                print(f"Unknown action: '{unknown_status}'")
-                    case unknown_status:
-                        print(f"Unknown action: '{unknown_status}'")
+                shell = input("For which shell would you like to install config (bash, zsh, fish)? (la CI) > ")
+                if shell in ["bash", "zsh", "fish"]:
+                    inp = input(f"Are you sure you want to install config for {shell}? [Y/n] (la CI) > ")
+                    while True:
+                        match inp:
+                            case "y" | "Y" | "":
+                                return self.installation(shell)
+                            case "n" | "N":
+                                return 0
+                            case _:
+                                print(f"Unknown action. Try again", file=sys.stderr)
+                elif shell == "q" or shell == "quit":
+                    return 0
+                print("Unknown shell typed. Try again", file=sys.stderr)
+                return 2
             except KeyboardInterrupt:
-                print("\nQuiting installing mode...")
+                return 130
+            except EOFError:
+                return 0
+            except Exception as e:
+                print(f"{e}", file=sys.stderr)
+                return 0
+
+    def interactive_u(self):
+
+        print("""This script uninstalls the shell script for logging commands""")
+        print("""Type 'q' or 'quit' to quit""")
+        while True:
+            try:
+                shell = input("For which shell would you like to uninstall config (bash, zsh, fish)? (la CI) > ")
+                if shell in ["bash", "zsh", "fish"]:
+                    inp = input(f"Are you sure you want to uninstall config for {shell}? [Y/n] (la CI) > ")
+                    while True:
+                        match inp:
+                            case "y" | "Y" | "":
+                                return self.uninstallation(shell)
+                            case "n" | "N":
+                                return 0
+                            case _:
+                                print(f"Unknown action. Try again", file=sys.stderr)
+                elif shell == "q" or shell == "quit":
+                    return 0
+                print("Unknown shell typed. Try again", file=sys.stderr)
+                return 2
+            except KeyboardInterrupt:
+                return 130
+            except EOFError:
+                return 0
+            except Exception as e:
+                print(f"{e}", file=sys.stderr)
                 return 0
 
 installer = Installer()
