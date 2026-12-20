@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/bin/lad 2>&1

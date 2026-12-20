@@ -33,6 +33,7 @@ import shlex
 import pwd
 import shutil
 from config import init_data as idt
+from config import figinitsys as fis
 # NOTE: redirecting will not be implemented in this project until
 # lash (Linux Achievements SHell) is completed
 
@@ -517,12 +518,13 @@ class Daemon:
 
     def parser(self, line: list):
         proc = self.find_daemon_process()
-        self.handlers = {"start": lambda: self.start(), "stop": lambda: self.stop(proc),
+
+        self.handlers = {"start": self.controld, "stop": lambda: self.controld,
+                         "restart": self.controld,
                          "status": lambda: self.status(proc), "logs": self.logs,
-                         "rm_logs": self.rm_logs, "reboot": self.reboot,
-                         "last_cmd": self.last_cmd, "disable": self.disable_logging,
-                         "enable": self.enable_logging, "logging_status": self.logging_status,
-                         "clear": self.clear_cmd, }
+                         "rm_logs": self.rm_logs, "last_cmd": self.last_cmd,
+                         "disable": self.disable_logging, "enable": self.enable_logging,
+                         "logging_status": self.logging_status, "clear": self.clear_cmd, }
         if len(line) == 1:
             man(self.mn)
             return 2
@@ -590,6 +592,71 @@ class Daemon:
             print(f"[!] Unexpected error while stopping daemon: {e}", file=sys.stderr)
             ec = 1
         return ec
+
+    def controld(self, args: list):
+
+        args = args[1:]
+        action = args[-1] # action: start | stop | restart
+        initsys = fis.detect_sys()
+        if "-a" in args and "-o" in args:
+            print(f"Incompatible arguments: '-o' and '-a'", file=sys.stderr)
+            return 2
+        once = "-o" in args
+        always = not once
+        for arg in args:
+            if arg not in ["-o", "-a", "start", "stop", "restart"]:
+                print(f"Unexpected argument: {arg}", file=sys.stderr)
+                return 2
+
+        match initsys:
+            case "systemd":
+                unit_exists = any(
+                    p.exists()
+                    for p in (
+                        pathlib.Path("/usr/lib/systemd/user/lad.service"),
+                        v.HOME_DIR / ".config/systemd/user/lad.service",
+                    )
+                )
+                if unit_exists:
+                    if once or action == "restart":
+                        res = subprocess.run(["systemctl", "--user", action, "lad.service"])
+                        return res.returncode
+
+                    sts = "enable" if action == "start" else "disable"
+                    res = subprocess.run(["systemctl", "--user", sts, "--now", "lad.service"])
+                    return res.returncode
+
+            case "runit":
+                user_sv_dirs = (v.HOME_DIR / ".config/service", v.HOME_DIR / ".local/service")
+                svc_dir = next((d / "lad" for d in user_sv_dirs if (d / "lad").exists()), None)
+
+                if always:
+                    if action == "start" and svc_dir is None:
+                        target_base = next((d for d in user_sv_dirs if d.is_dir()), None)
+                        src_svc = pathlib.Path("/usr/share/linux-achievements/runit/lad")
+                        if target_base is not None and src_svc.exists():
+                            svc_dir = target_base / "lad"
+                            svc_dir.symlink_to(src_svc)
+                            return 0
+                    elif action == "stop" and svc_dir is not None:
+                        subprocess.run(["sv", "down", str(svc_dir)], stderr=subprocess.DEVNULL)
+                        svc_dir.unlink(missing_ok=True)
+                        return 0
+
+                if svc_dir is not None:
+                    cmd_map = {"start": "up", "stop": "down", "restart": "restart"}
+                    res = subprocess.run(["sv", cmd_map[action], str(svc_dir)])
+                    return res.returncode
+
+        match action:
+            case "start":
+                return self.start()
+            case "stop":
+                return self.stop(self.find_daemon_process())
+            case "restart":
+                return self.reboot()
+
+
 
     def start(self, reboot=False):
         proc = self.find_daemon_process()
@@ -699,6 +766,8 @@ class Daemon:
         except Exception as e:
             print(f"{e}", file=sys.stderr)
             return 1
+
+
 
 
 

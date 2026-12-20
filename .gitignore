@@ -26,4 +26,5 @@ tmp/*
 build/
 dist/
 lash/
+*.egg-info
 

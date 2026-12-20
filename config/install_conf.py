@@ -24,6 +24,10 @@ from config import variables as v
 import sys
 import json
 from achievement_manager import manager as mgr
+from config import figinitsys as fis
+import shlex
+import subprocess
+
 class Installer:
     def __init__(self):
         pass
@@ -36,14 +40,19 @@ class Installer:
         shell = args[-1]
 
         if "-f" in args:
-            return self.installation(shell)
+            ec1 = self.installation(shell)
+            ec0 = self.autostart()
+            return 0 if ec0 and ec1 == 0 else 1
+
         while True:
             try:
                 ans = input(f"Are you sure you want to install config for {shell}? [Y/n] > ")
-                match ans:
-                    case "y" | "Y" | "":
-                        return self.installation(shell)
-                    case "n" | "N":
+                match ans.lower():
+                    case "y" | "yes" | "":
+                        ec1 = self.installation(shell)
+                        ec0 = self.autost()
+                        return 0 if ec0 and ec1 == 0 else 1
+                    case "n" | "no":
                         return 0
                     case unknown_status as us:
                         print(f"Unknown action: '{us}'. Try again")
@@ -109,12 +118,10 @@ test -f "$HOME/.local/share/linux-achievements/hook.fish"; and source "$HOME/.lo
             if "-f" not in args:
                 while True:
                     ans1 = input(f"Are you sure you want to uninstall {shell} config? [y/n] > ")
-
-
-                    match ans1:
-                        case "y" | "Y":
+                    match ans1.lower():
+                        case "y" | "yes":
                             return self.uninstallation(shell)
-                        case "n" | "N":
+                        case "n" | "no":
                             return 0
                         case unknown_status as us:
                             print(f"Unknown action: '{us}'. Try again")
@@ -163,21 +170,20 @@ test -f "$HOME/.local/share/linux-achievements/hook.fish"; and source "$HOME/.lo
         print("""Type 'q' or 'quit' to quit""")
         while True:
             try:
-                shell = input("For which shell would you like to install config (bash, zsh, fish)? (la CI) > ")
+                shell = input("For which shell would you like to install config (bash, zsh, fish, q or quit to quit)? (la CI) > ")
                 if shell in ["bash", "zsh", "fish"]:
-                    inp = input(f"Are you sure you want to install config for {shell}? [Y/n] (la CI) > ")
                     while True:
-                        match inp:
-                            case "y" | "Y" | "":
+                        inp = input(f"Are you sure you want to install config for {shell}? [Y/n] (la CI) > ")
+                        match inp.lower():
+                            case "y" | "yes" | "":
                                 return self.installation(shell)
-                            case "n" | "N":
-                                return 0
+                            case "n" | "no":
+                                break
                             case _:
                                 print(f"Unknown action. Try again", file=sys.stderr)
                 elif shell == "q" or shell == "quit":
                     return 0
                 print("Unknown shell typed. Try again", file=sys.stderr)
-                return 2
             except KeyboardInterrupt:
                 return 130
             except EOFError:
@@ -194,13 +200,13 @@ test -f "$HOME/.local/share/linux-achievements/hook.fish"; and source "$HOME/.lo
             try:
                 shell = input("For which shell would you like to uninstall config (bash, zsh, fish)? (la CI) > ")
                 if shell in ["bash", "zsh", "fish"]:
-                    inp = input(f"Are you sure you want to uninstall config for {shell}? [Y/n] (la CI) > ")
                     while True:
-                        match inp:
-                            case "y" | "Y" | "":
+                        inp = input(f"Are you sure you want to uninstall config for {shell}? [Y/n] (la CI) > ")
+                        match inp.lower():
+                            case "y" | "yes" | "":
                                 return self.uninstallation(shell)
-                            case "n" | "N":
-                                return 0
+                            case "n" | "no":
+                                break
                             case _:
                                 print(f"Unknown action. Try again", file=sys.stderr)
                 elif shell == "q" or shell == "quit":
@@ -214,5 +220,56 @@ test -f "$HOME/.local/share/linux-achievements/hook.fish"; and source "$HOME/.lo
             except Exception as e:
                 print(f"{e}", file=sys.stderr)
                 return 0
+    def autost(self):
+        while True:
+            inp = input("Do you want to autostart daemon? [Y/n] > ")
+            match inp.lower():
+                case "y" | "yes":
+                    return self.autostart()
+                case "n" | "no":
+                    print("You are able to do it later")
+                    return 0
+                case _:
+                    print("Unknown action. Try again", file=sys.stderr)
+    def autostart(self):
+        initsys = fis.detect_sys()
+        match initsys:
+            case "systemd":
+                cmd = "systemctl --user enable --now lad.service"
+                cmd = shlex.split(cmd)
+                res = subprocess.run(cmd)
+                return res.returncode
+
+            case "runit":
+                src_service = pathlib.Path("/usr/share/linux-achievements/runit/lad")
+                if not src_service.exists():
+                    print("Runit service template not found in /usr/share/linux-achievements/runit/lad",
+                          file=sys.stderr)
+                    return 1
+
+                user_sv_dirs = [
+                    pathlib.Path("~/.config/service").expanduser(),
+                    pathlib.Path("~/.local/service").expanduser(),
+                    pathlib.Path("~/.local/share/turnstile/service").expanduser(),
+                ]
+                target_base = next((d for d in user_sv_dirs if d.is_dir()), None)
+
+                if target_base is None:
+                    print(
+                        "User runit service directory not found (~/.config/service or ~/.local/service).\n"
+                        "Enable user services (e.g. turnstile) or start 'lad' from your WM autostart.",
+                        file=sys.stderr,
+                    )
+                    return 1
+
+                link_path = target_base / "lad"
+                if not link_path.exists():
+                    link_path.symlink_to(src_service)
+
+                print(f"Runit service linked to {link_path}")
+                return 0
+
+            case _:
+                return 2
 
 installer = Installer()

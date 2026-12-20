@@ -1,0 +1,13 @@
+[Unit]
+Description=Linux Achievements Background Daemon
+Documentation=https://github.com
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/lad
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

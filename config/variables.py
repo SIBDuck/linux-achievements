@@ -69,6 +69,12 @@ with as_file(files("assets").joinpath("scripts/zsh_hook.sh")) as f:
 with as_file(files("assets").joinpath("scripts/hook.fish")) as f:
     FISH_HOOK_PATH = f
 
+with as_file(files("assets").joinpath("services/lad.service")) as f:
+    LAD_SERVICE = f
+
+with as_file(files("assets").joinpath("services/lad.RUN")) as f:
+    LAD_RUN = f
+
 BASH_HOOK = HOME_DIR / pathlib.Path(f".local/share/{DR_NAME}") / BASH_HOOK_PATH.resolve().name
 ZSH_HOOK = HOME_DIR / pathlib.Path(f".local/share/{DR_NAME}") / ZSH_HOOK_PATH.resolve().name
 FISH_HOOK = HOME_DIR / pathlib.Path(f".local/share/{DR_NAME}") / FISH_HOOK_PATH.resolve().name
