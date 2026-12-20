@@ -520,18 +520,19 @@ class Daemon:
 
     def parser(self, line: list):
         proc = self.find_daemon_process()
-
-        self.handlers = {"start": self.controld, "stop": lambda: self.controld,
-                         "restart": self.controld,
-                         "status": lambda: self.status(proc), "logs": self.logs,
-                         "rm_logs": self.rm_logs, "last_cmd": self.last_cmd,
-                         "disable": self.disable_logging, "enable": self.enable_logging,
-                         "logging_status": self.logging_status, "clear": self.clear_cmd, }
         if len(line) == 1:
             man(self.mn)
             return 2
         args = line[1:]
         cmd = args[0]
+
+        self.handlers = {"start": self.controld, "stop": lambda: self.controld,
+                         "restart": lambda: self.controld(args),
+                         "status": lambda: self.status(proc), "logs": self.logs,
+                         "rm_logs": self.rm_logs, "last_cmd": self.last_cmd,
+                         "disable": self.disable_logging, "enable": self.enable_logging,
+                         "logging_status": self.logging_status, "clear": self.clear_cmd, }
+
         if cmd in self.handlers:
             return self.handlers[cmd]()
         print(f"Unknown argument: '{cmd}'", file=sys.stderr)
