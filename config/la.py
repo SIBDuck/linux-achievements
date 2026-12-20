@@ -605,7 +605,7 @@ class Daemon:
         always = not once
         for arg in args:
             if arg not in ["-o", "-a", "start", "stop", "restart"]:
-                print(f"Unexpected argument: {arg}", file=sys.stderr)
+                print(f"Unexpected argument: '{arg}'", file=sys.stderr)
                 return 2
 
         match initsys:
