@@ -15,6 +15,7 @@ paru -S linux-achievements
 yay -S linux-achievements
 ```
 If you do not have access to AUR, you can build the package on your own:
+---
 **Bash**
 ```console
 # Clone repository to get `PKGBUILD` and `.SRCINFO`
