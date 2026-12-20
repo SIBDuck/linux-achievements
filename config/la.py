@@ -520,7 +520,7 @@ class Daemon:
 
     def parser(self, line: list):
         proc = self.find_daemon_process()
-        if len(line) == 1:
+        if len(line) == 2:
             man(self.mn)
             return 2
         args = line[1:]
