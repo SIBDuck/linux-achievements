@@ -1,6 +1,6 @@
 # Linux Achievements
 ## What is this??
-It is a fully free (open source) utility, adding achievements into your GNU/Linux system and licensed under [AGPLv3](https://www.gnu.org/licenses/agpl-3.0.en.html) ([what is AGPLv3](https://www.gnu.org/licenses/why-affero-gpl.html))! Your latest terminal command is logged and parsed in real time, to determine whether you unlock a new achievement.
+It is a fully free (open source) utility, adding achievements into your GNU/Linux system and licensed under [AGPLv3 or later](https://www.gnu.org/licenses/agpl-3.0.en.html) ([what is AGPLv3](https://www.gnu.org/licenses/why-affero-gpl.html))! Your latest terminal command is logged and parsed in real time, to determine whether you unlock a new achievement.
 ## Is it safe?
 Yes, it is absolutely safe. Your last command is written directly to `XDG_RUNTIME_DIR` (usually `/run/user/$(id -u)`). This directory is mounted as a tmpfs RAM drive, ensuring that only YOUR specific user has access to it. Your data is strictly local, requires no internet connection, and cannot be stolen!
 ## How to use??
@@ -14,7 +14,14 @@ paru -S linux-achievements
 # Install, using `yay`
 yay -S linux-achievements
 ```
-
+If you do not have access to AUR, you can build the package on your own:
+**Bash**
+```console
+# Clone repository to get `PKGBUILD` and `.SRCINFO`
+git clone https://github.com/SIBDuck/linux-achievements-aur 
+# Building
+cd linux-achievements-aur && makepkg -si
+```
 ### 2. Run the utility
 Run the utility (you can run it with `la` to launch CLI interface or with `la <command>`, use `la h`, `la man` or `la help` to see comands)
 You can interact with the software in two ways:
@@ -32,14 +39,16 @@ la
 ```
 
 ### 3. Shell Logging Setup
-1. Run the built-in configuration installer:
+1. Run the built-in configuration installer and install configuration for supported shells (`bash`, `zsh`, `fish`):
 ---
 **Bash**
 ```console
 # Without CLI interface
-la install-config 
+la install-config # With quick on-screen instructions
+la install-config zsh -f # Without them forcibly
 # In CLI interface
-install-config 
+install-config # With quick on-screen instructions
+install-config zsh -f # Without them forcibly (for zsh in this example)
 ```
 
 2. Follow the quick on-screen instructions to finalize the integration.

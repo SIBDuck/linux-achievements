@@ -4,6 +4,7 @@ __pycache__/
 *.class
 *.spec
 *.pyc
+*.egg-info/
 # Virtual envs
 venv/
 .venv/
@@ -24,3 +25,5 @@ abstract.md
 tmp/*
 build/
 dist/
+lash/
+
