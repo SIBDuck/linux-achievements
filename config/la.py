@@ -84,7 +84,9 @@ class Parser:
                 return profile.parser(line)
             case "dbg":
                 return debugger.parser(line)
-
+            case "initsys":
+                print(fis.detect_sys())
+                return 0
             case "h" | "help" | "man":
                 return man(args)
 
@@ -950,7 +952,8 @@ def man(manual: list):
         "daemon": """Possible actions with 'daemon':
 'daemon start' - start the daemon
 'daemon stop' - stop the daemon
-'daemon reboot' - reboot the daemon
+
+'daemon restart' - restart the daemon
 'daemon status' - print the daemon status
 'daemon logs' - print logs
 'daemon rm-logs' - delete logs
