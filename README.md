@@ -59,20 +59,22 @@ install-config zsh -f # Without them forcibly (for zsh in this example)
 **That's it! Your terminal is now armed. Have fun completing hidden tasks, exploring new tools, and unlocking achievements! 🚀**
 After that, utility is ready for using! Have fun, completing tasks to unlock achievements!
 
-## 🛠️ Requirements
+## Requirements
 
 ### Operating System
-* **OS:** Arch Linux (any)
+- **OS:** Arch Linux or Arch-based distributions (such as Artix Linux when using runit)
 
 ### Supported Shells
 The utility officially supports and hooks into the following shells:
-* **Bash** (tested on 5.0+)
-* **Zsh** (tested on 5.8+) — *requires `zsh/datetime` and `zsh/pcre` modules (built-in)*
-* **Fish** (tested on 3.4+)
+- **Bash** (5.0 or newer)
+- **Zsh** (5.8 or newer; needs built-in datetime and regex modules)
+- **Fish** (3.4 or newer)
 
 ### System Dependencies
-* **Init System:** Systemd — required to run the background tracking daemon (`lad`) as a user service.
-* **Core Utilities:** `procps-ng` (provides `pgrep`) and `util-linux` (provides `fc` for Bash/Zsh history parsing).
+- **Init System:** `systemd` or `runit` (used to run the background daemon as a user service)
+- **Core Utilities:** Standard process and shell history tools (`procps-ng` and `util-linux`)
 
-### Python Environment (Internal / Build-time)
-* **Python:** 3.10 or higher
+### Python & Build Environment
+- **Python:** Version 3.10+
+- **Installation:** An AUR helper or standard Arch build tools (`git` and `makepkg`)
+
