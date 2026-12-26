@@ -47,9 +47,6 @@ la
 # Without CLI interface
 la install-config # With quick on-screen instructions
 la install-config zsh -f # Without them forcibly
-# In CLI interface
-install-config # With quick on-screen instructions
-install-config zsh -f # Without them forcibly (for zsh in this example)
 ```
 
 2. Follow the quick on-screen instructions to finalize the integration.
